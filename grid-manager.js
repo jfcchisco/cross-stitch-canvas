@@ -1,3 +1,5 @@
+import GridCanvasRenderer from "./grid-canvas-renderer.js";
+
 /**
  * GridManager Class
  * Manages the grid of tiles for the cross-stitch pattern.
@@ -12,6 +14,8 @@ class GridManager {
         this.patternLoader = patternLoader;
         this.uiManager = uiManager;
         this.activeTool = null;
+        this.toolMode = null;
+        this.pathRequested = false;
         this.highlightedColor = null;
         this.highlightedSymbol = null;
         this.changeCounter = 0;
@@ -49,6 +53,11 @@ class GridManager {
         this.patternCacheDirty = true;
         this.lastClickedX = 0;
         this.lastClickedY = 0;
+        this.canvasRenderer = new GridCanvasRenderer(
+            this,
+            uiManager.pathRenderer,
+            () => uiManager.CLUSTER_SEQUENCE
+        );
     }
 
     /**
@@ -56,65 +65,61 @@ class GridManager {
      */
 
     // Tool activation methods
-    activatePaint() {
-        this.deactivateTools();
-        // Toggle paint mode
-        this.paintFlag = !this.paintFlag;
+    setToolMode(mode) {
+        const normalizedMode = mode === "paint" || mode === "bucket" || mode === "restore" ? mode : null;
+        this.toolMode = normalizedMode;
+        this.activeTool = normalizedMode;
+        this.paintFlag = normalizedMode === "paint";
+        this.bucketFlag = normalizedMode === "bucket";
+        this.restoreFlag = normalizedMode === "restore";
+        this.syncGridToolState();
+    }
 
-        if(this.paintFlag) {
-            this.activateUIToolState('paintTool');
-        }
-        if(this.highFlag) {
-            this.activateUIToolState('highTool');
-        }
-        this.bucketFlag = false;
-        this.restoreFlag = false;
+    toggleToolMode(mode) {
+        this.setToolMode(this.toolMode === mode ? null : mode);
+    }
+
+    activatePaint() {
+        this.toggleToolMode("paint");
     }
 
     activateBucket() {
-        this.deactivateTools();
-        // Toggle bucket mode
-        this.bucketFlag = !this.bucketFlag;
-
-        if(this.bucketFlag) {
-            this.activateUIToolState('bucketTool');
-        }
-        if(this.highFlag) {
-            this.activateUIToolState('highTool');
-        }
-        this.paintFlag = false;
-        this.restoreFlag = false;
+        this.toggleToolMode("bucket");
     }
 
     activateRestore() {
-        this.deactivateTools();
-        // Toggle restore mode
-        this.restoreFlag = !this.restoreFlag;
-        if(this.restoreFlag) {
-            this.activateUIToolState('restoreTool');
-        }
-        if(this.highFlag) {
-            this.activateUIToolState('highTool');
-        }
-        this.paintFlag = false;
-        this.bucketFlag = false;
-
+        this.toggleToolMode("restore");
     }
 
     activateHighlight() {
-        this.deactivateTools();
-        // Toggle highlight mode
-        this.highFlag = !this.highFlag;
-        if(this.highFlag) {
-            this.activateUIToolState('highTool');
+        this.setHighlightState(!this.highFlag);
+    }
+
+    setHighlightState(enabled) {
+        this.highFlag = Boolean(enabled);
+        if (!this.highFlag) {
+            this.pathRequested = false;
+            this.pathFlag = false;
+        } else {
+            this.syncPathState();
         }
-        this.paintFlag = false;
-        this.bucketFlag = false;
+        this.syncGridToolState();
         this.renderHighlightLayer();
     }
 
     pathToggle() {
-        this.pathFlag = !this.pathFlag;
+        const valid = this.isPathAvailable();
+        if (!valid) {
+            this.pathRequested = false;
+            this.pathFlag = false;
+            this.syncGridToolState();
+            this.uiManager.updateFootnote(this.getPathUnavailableMessage());
+            this.renderHighlightLayer();
+            return;
+        }
+        this.pathRequested = !this.pathRequested;
+        this.pathFlag = this.pathRequested;
+        this.syncGridToolState();
         this.renderHighlightLayer();
     }
 
@@ -123,8 +128,7 @@ class GridManager {
     }
 
     deactivateTools() {
-        this.activeTool = null;
-        this.clearUIToolStates();
+        this.setToolMode(null);
     }
 
     // Main interaction handler
@@ -425,11 +429,11 @@ class GridManager {
     drawChangedTileToPatternCanvas(patternCtx, tileX, tileY, newCode, origCode) {
         // Ensure pattern cache exists and is in-sync
         const canvas = document.getElementById('tileCanvas');
-        this.ensureCanvasSize(canvas);
+        this.canvasRenderer.ensureCanvasSize(canvas);
         // console.log(this.patternCacheDirty, this.patternCanvas.width, canvas.width, this.patternCanvas.height, canvas.height);
         if (this.patternCacheDirty || this.patternCanvas.width !== canvas.width || this.patternCanvas.height !== canvas.height) {
             // console.log("Pattern cache out of sync, rebuilding...");
-            this.cleanPatternCache(canvas);
+            this.canvasRenderer.cleanPatternCache(canvas);
             this.patternCacheDirty = false;
         }
         patternCtx = this.patternCanvas.getContext('2d');
@@ -535,27 +539,17 @@ class GridManager {
     }
 
     selectColor(colorCode, symbol) {
-        this.pathFlag = colorCode === this.uiManager.SEQUENCED_COLOR;
+        // Selecting a color ends edit modes so the new selection is not ambiguous.
+        this.setToolMode(null);
 
-        // Deactivate tools that can modify the grid when selecting a color
-        if(this.bucketFlag) {
-            this.activateBucket();
-        } else if(this.paintFlag) {
-            this.activatePaint();
-        } else if(this.restoreFlag) {
-            this.activateRestore();
-        } 
-
-        // Update global highlight state
         this.highlightedColor = colorCode;
         this.highlightedSymbol = symbol;
-        
+
+        this.syncPathState();
         this.updateColorSelectorUI(colorCode, symbol);
-            
-            // Refresh grid to show highlighting
+
         this.renderHighlightLayer();
         this.uiManager.updateFootnote("Selected color: " + colorCode + " - " + this.getDMCValuesFromCode(colorCode).dmcName);
-
     }
 
     updateColorStats() {
@@ -597,17 +591,117 @@ class GridManager {
     }
 
     activateUIToolState(activeToolId) {
-        // Activate specific tool
         const toolElement = document.getElementById(activeToolId);
         if (toolElement) {
             toolElement.classList.add('activeTool');
         }
     }
 
+    isPathAvailable() {
+        const sequence = this.uiManager?.CLUSTER_SEQUENCE;
+        return Boolean(
+            this.highFlag
+            && this.highlightedColor
+            && sequence?.length
+            && this.highlightedColor === this.uiManager.SEQUENCED_COLOR
+        );
+    }
+
+    getPathUnavailableMessage() {
+        if (!this.highFlag) {
+            return "Turn on highlight to show the path";
+        }
+        if (!this.uiManager?.CLUSTER_SEQUENCE?.length) {
+            return "Calculate a path before showing it";
+        }
+        if (this.highlightedColor !== this.uiManager.SEQUENCED_COLOR) {
+            return "Select the highlighted color used to calculate the path";
+        }
+        return "Path is unavailable";
+    }
+
+    syncPathState() {
+        if (!this.isPathAvailable()) {
+            this.pathRequested = false;
+            this.pathFlag = false;
+        } else {
+            this.pathFlag = this.pathRequested;
+        }
+        this.syncGridToolState();
+    }
+
+    setCalculatedRoute(sequence, colorCode) {
+        this.uiManager.CLUSTER_SEQUENCE = Array.isArray(sequence) ? sequence : [];
+        this.uiManager.SEQUENCED_COLOR = this.uiManager.CLUSTER_SEQUENCE.length ? colorCode : null;
+        if (this.highlightedColor !== colorCode) {
+            this.pathRequested = false;
+        }
+        this.syncPathState();
+        this.syncGridToolState();
+        this.renderHighlightLayer();
+    }
+
+    setPathVisible(requested) {
+        if (!requested) {
+            this.pathRequested = false;
+            this.pathFlag = false;
+        } else if (this.isPathAvailable()) {
+            this.pathRequested = true;
+            this.pathFlag = true;
+        } else {
+            this.pathRequested = false;
+            this.pathFlag = false;
+            this.uiManager.updateFootnote(this.getPathUnavailableMessage());
+        }
+        this.syncGridToolState();
+        this.renderHighlightLayer();
+    }
+
+    invalidateRoute(render = true) {
+        if (this.uiManager) {
+            this.uiManager.CLUSTER_SEQUENCE = [];
+            this.uiManager.SEQUENCED_COLOR = null;
+        }
+        this.pathRequested = false;
+        this.pathFlag = false;
+        this.syncGridToolState();
+        if (render) {
+            this.renderHighlightLayer();
+        }
+    }
+
+    resetInteractionState() {
+        this.setToolMode(null);
+        this.pathRequested = false;
+        this.pathFlag = false;
+        this.invalidateRoute();
+    }
+
+    syncGridToolState() {
+        const states = {
+            highTool: this.highFlag,
+            contrastTool: this.contrastFlag,
+            pathTool: this.pathFlag,
+            paintTool: this.paintFlag,
+            bucketTool: this.bucketFlag,
+            restoreTool: this.restoreFlag
+        };
+
+        for (const [id, enabled] of Object.entries(states)) {
+            const element = document.getElementById(id);
+            if (!element) continue;
+            element.classList.toggle('activeTool', enabled);
+            element.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        }
+
+        const pathTool = document.getElementById('pathTool');
+        if (pathTool) {
+            pathTool.setAttribute('aria-disabled', this.isPathAvailable() ? 'false' : 'true');
+        }
+    }
+
     clearUIToolStates() {
-        document.querySelectorAll('.toolback').forEach(el => {
-            el.classList.remove('activeTool');
-        });
+        this.syncGridToolState();
     }
 
     updateColorSelectorUI(colorCode, symbol) {
@@ -625,11 +719,16 @@ class GridManager {
         });
     }
 
-    toggleHighContrast() {
-        this.contrastFlag = !this.contrastFlag;
+    setContrastState(enabled) {
+        this.contrastFlag = Boolean(enabled);
         this.patternCacheDirty = true;
+        this.syncGridToolState();
         this.renderCanvas();
         return this.contrastFlag;
+    }
+
+    toggleHighContrast() {
+        return this.setContrastState(!this.contrastFlag);
     }
 
     /**
@@ -643,13 +742,13 @@ class GridManager {
         const cols = this.patternLoader.getCols();
         const rows = this.patternLoader.getRows();
         const maxDimension = Math.max(cols, rows);
-        this.tileSize = Math.min(Math.max(Math.floor(6000 / maxDimension), 20), 50);
+        this.tileSize = Math.min(Math.max(Math.floor(6000 / maxDimension), 15), 50);
         // Adjust max zoom based on tile size
         this.maxZoom = 50 / this.tileSize;
         
         canvas.width = cols * this.tileSize;
         canvas.height = rows * this.tileSize;
-        this.resizeHighlightCanvas();
+        this.canvasRenderer.resizeHighlightCanvas();
         this.buildStitchesByColor();
         this.minZoom = Math.min(this.tileContainer.offsetHeight / canvas.height, this.tileContainer.offsetWidth / canvas.width) * 0.95;
         this.cameraZoom = this.minZoom;
@@ -658,37 +757,15 @@ class GridManager {
     }
 
     cleanPatternCache(canvas) {
-        // console.log("cleanPatternCache: Rebuilding pattern cache...");
-        this.patternCanvas.width = canvas.width;
-        this.patternCanvas.height = canvas.height;
-        const patternCtx = this.patternCanvas.getContext("2d");
-        const currentPattern = this.patternLoader.getCurrentPattern();
-        this.drawTiles(patternCtx, currentPattern);
-        this.drawLines(patternCtx);
+        this.canvasRenderer.cleanPatternCache(canvas);
     }
 
     ensureCanvasSize(canvas) {
-        const expectedWidth = this.patternLoader.getCols() * this.tileSize;
-        const expectedHeight = this.patternLoader.getRows() * this.tileSize;
-        // Only resize if sizes differ to avoid clearing the canvas unnecessarily
-        if (canvas.width !== expectedWidth || canvas.height !== expectedHeight) {
-            canvas.width = expectedWidth;
-            canvas.height = expectedHeight;
-            // Keep pattern cache in sync
-            this.patternCanvas.width = expectedWidth;
-            this.patternCanvas.height = expectedHeight;
-            this.patternCacheDirty = true;
-        }
-        this.resizeHighlightCanvas();
+        this.canvasRenderer.ensureCanvasSize(canvas);
     }
 
     resizeHighlightCanvas() {
-        const width = this.tileContainer.clientWidth;
-        const height = this.tileContainer.clientHeight;
-        if (this.highlightCanvas.width !== width || this.highlightCanvas.height !== height) {
-            this.highlightCanvas.width = width;
-            this.highlightCanvas.height = height;
-        }
+        this.canvasRenderer.resizeHighlightCanvas();
     }
 
     refreshCanvas(visibleFlag=false) {
@@ -699,64 +776,11 @@ class GridManager {
     }
 
     renderCanvas() {
-        const canvas = document.getElementById("tileCanvas");
-        const ctx = canvas.getContext("2d");
-        this.ensureCanvasSize(canvas);
-        
-        // Regenerate pattern cache only when needed
-        if (this.patternCacheDirty) {
-            this.cleanPatternCache(canvas);
-            this.patternCacheDirty = false;
-        }
-        
-        // Now just apply transformation to cached content
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.scale((canvas.width/canvas.clientWidth)*this.cameraZoom, (canvas.height/canvas.clientHeight)*this.cameraZoom);
-        ctx.translate(-window.innerWidth / 2 + this.cameraOffset.x, -window.innerHeight / 2 + this.cameraOffset.y);
-        ctx.drawImage(this.patternCanvas, 0, 0);
-        this.renderHighlightLayer();
-        this.drawRulers();
+        this.canvasRenderer.renderCanvas();
     }
 
     renderHighlightLayer() {
-        const canvas = this.tileCanvas;
-        const ctx = this.highlightCanvas.getContext("2d");
-        if (!ctx || !canvas.width || !canvas.height) {
-            return;
-        }
-
-        this.resizeHighlightCanvas();
-
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, this.highlightCanvas.width, this.highlightCanvas.height);
-        const scaleX = (this.highlightCanvas.width / this.highlightCanvas.clientWidth) * this.cameraZoom;
-        const scaleY = (this.highlightCanvas.height / this.highlightCanvas.clientHeight) * this.cameraZoom;
-        const translateX = -window.innerWidth / 2 + this.cameraOffset.x;
-        const translateY = -window.innerHeight / 2 + this.cameraOffset.y;
-        ctx.scale(scaleX, scaleY);
-        ctx.translate(translateX, translateY);
-
-        if (this.highFlag) {
-            ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-            ctx.fillRect(
-                -translateX,
-                -translateY,
-                this.highlightCanvas.clientWidth / scaleX,
-                this.highlightCanvas.clientHeight / scaleY
-            );
-
-            const highlightedStitches = this.stitchesByColor.get(this.highlightedColor);
-            if (highlightedStitches) {
-                this.drawHighlightedStitches(ctx, highlightedStitches);
-            }
-
-            this.drawLines(ctx);
-        }
-
-        if (this.pathFlag) {
-            this.uiManager.drawPreviewPath(ctx);
-        }
+        this.canvasRenderer.renderHighlightLayer();
     }
 
     drawHighlightedStitches(ctx, stitches) {
