@@ -473,20 +473,19 @@ class GridManager {
     }
 
     updateCode(x, y, newCode) {
-        for(let stitch of this.patternLoader.getCurrentPattern().stitches) {
-            if(stitch.X == x && stitch.Y == y) {
-                const oldCode = stitch.dmcCode;
-                if(newCode === 'stitched') {
-                    stitch.origCode = stitch.dmcCode; // Store original code for potential restore
-                }
-                else {
-                    stitch.origCode = null; // Clear original code if not stitched
-                }
-                stitch.dmcCode = newCode;
-                this.updateStitchColorIndex(stitch, oldCode, newCode);
-                return;
-            }
+        const stitch = this.patternLoader.getStitchAt(x, y);
+        if (!stitch) {
+            return;
         }
+
+        const oldCode = stitch.dmcCode;
+        if (newCode === 'stitched') {
+            stitch.origCode = oldCode;
+        } else {
+            stitch.origCode = null;
+        }
+        stitch.dmcCode = newCode;
+        this.updateStitchColorIndex(stitch, oldCode, newCode);
     }
 
 
@@ -575,13 +574,8 @@ class GridManager {
     }
 
     getCoordinateColors(x, y) {
-        if(this.isTileChanged(x, y)) return "stitched";
-        for(let stitch of this.patternLoader.getCurrentPattern().stitches) {
-            if(stitch.X == x && stitch.Y == y) {
-                return stitch.dmcCode;
-            }
-        }
-        return null;
+        if (this.isTileChanged(x, y)) return "stitched";
+        return this.patternLoader.getStitchAt(x, y)?.dmcCode ?? null;
     }
 
     getTileSymbol(colorCode) {

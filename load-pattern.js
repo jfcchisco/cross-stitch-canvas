@@ -7,6 +7,7 @@ class PatternLoader {
     constructor() {
         this.currentPattern = null;
         this.originalPattern = null;
+        this.stitchesByCoordinate = new Map();
         this.changes = [];
         this.changeCounter = 0;
         this.availablePatterns = [
@@ -124,6 +125,7 @@ class PatternLoader {
         // Store original and current state
         this.originalPattern = JSON.parse(JSON.stringify(data));
         this.currentPattern = data;
+        this.rebuildStitchIndex();
 
         // Reset changes
         this.changes = [];
@@ -183,34 +185,71 @@ class PatternLoader {
         };
     }
 
+    rebuildStitchIndex(pattern = this.currentPattern) {
+        this.stitchesByCoordinate = this.buildStitchIndex(pattern?.stitches);
+        return this.stitchesByCoordinate;
+    }
+
+    buildStitchIndex(stitches) {
+        const index = new Map();
+        if (!Array.isArray(stitches)) {
+            return index;
+        }
+
+        for (const stitch of stitches) {
+            const key = this.getCoordinateKey(stitch.X, stitch.Y);
+            if (key !== null && !index.has(key)) {
+                index.set(key, stitch);
+            }
+        }
+        return index;
+    }
+
+    getStitchAt(x, y) {
+        const key = this.getCoordinateKey(x, y);
+        return key === null ? null : this.stitchesByCoordinate.get(key) || null;
+    }
+
+    getCoordinateKey(x, y) {
+        if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
+            return null;
+        }
+        return `${x},${y}`;
+    }
+
     /**
      * Convert stitch array back to compressed string format
      * @param {Object} data - Pattern data with stitch array
      * @returns {Object} Pattern data with compressed stitches
      */
     convertStitchesToFile(data) {
-        let newStitches = "";
-        let currentCode = "";
-        let startId = 0;
+        const compressedRows = [];
+        const stitchesByCoordinate = data === this.currentPattern
+            ? this.stitchesByCoordinate
+            : this.buildStitchIndex(data.stitches);
 
         // New format: 
         //   - Rows separated by ":"
         //   - Stitches in a row show how many consecutive stitches of the same color there are followed by the color ID
         for (let y = 0; y < data.properties.height; y++) {
-            if (y > 0) newStitches += ":";
+            const compressedRow = [];
             let count = 0;
             let lastCode = null;
             let lastOrigCode = null;
             for (let x = 0; x < data.properties.width; x++) {
-                const stitch = data.stitches[y * data.properties.width + x];
+                const stitch = stitchesByCoordinate.get(this.getCoordinateKey(x, y));
+                if (!stitch) {
+                    throw new Error(`Pattern is missing stitch at coordinate (${x}, ${y}).`);
+                }
                 const code = stitch.dmcCode;
                 const origCode = stitch.origCode;
                 if (code === lastCode && origCode === lastOrigCode) {
                     count++;
                 } else {
                     if (lastCode !== null) {
-                        if (newStitches) newStitches += ",";
-                        newStitches += `${count}-${this.getIDFromCode(data, lastCode)}${this.getIDFromCode(data, lastOrigCode)}`;
+                        compressedRow.push(
+                            `${count}-${this.getIDFromCode(data, lastCode)}${this.getIDFromCode(data, lastOrigCode)}`
+                        );
                     }
                     lastCode = code;
                     lastOrigCode = origCode;
@@ -219,13 +258,15 @@ class PatternLoader {
             }
             // Write remaining stitches in the row
             if (lastCode !== null) {
-                if (newStitches) newStitches += ",";
-                newStitches += `${count}-${this.getIDFromCode(data, lastCode)}${this.getIDFromCode(data, lastOrigCode)}`;
+                compressedRow.push(
+                    `${count}-${this.getIDFromCode(data, lastCode)}${this.getIDFromCode(data, lastOrigCode)}`
+                );
             }
+            compressedRows.push(compressedRow.join(","));
         }
 
         const exportedData = {
-            stitches: newStitches,
+            stitches: compressedRows.join(":"),
             properties: data.properties,
             colors: data.colors
         };
@@ -263,19 +304,19 @@ class PatternLoader {
         if (!this.originalPattern) return null;
 
         const merged = JSON.parse(JSON.stringify(this.originalPattern));
+        const stitchesByCoordinate = this.buildStitchIndex(merged.stitches);
 
         // Apply all changes
         for (const change of this.changes) {
-            const stitchIndex = merged.stitches.findIndex(
-                s => s.X === change.X && s.Y === change.Y
-            );
-            if (stitchIndex !== -1) {
-                merged.stitches[stitchIndex].dmcCode = change.dmcCode;
-                merged.stitches[stitchIndex].origCode = change.originalCode;
+            const stitch = stitchesByCoordinate.get(this.getCoordinateKey(change.X, change.Y));
+            if (stitch) {
+                stitch.dmcCode = change.dmcCode;
+                stitch.origCode = change.originalCode;
             }
         }
 
         this.currentPattern = merged;
+        this.stitchesByCoordinate = stitchesByCoordinate;
         return merged;
     }
 
@@ -380,6 +421,7 @@ class PatternLoader {
         this.changes = [];
         this.changeCounter = 0;
         this.currentPattern = JSON.parse(JSON.stringify(this.originalPattern));
+        this.rebuildStitchIndex();
     }
 
     getCodeFromId(data, id) {
