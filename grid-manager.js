@@ -1,5 +1,13 @@
 import GridCanvasRenderer from "./grid-canvas-renderer.js";
 
+const UNKNOWN_COLOR = {
+    dmcName: "Unknown",
+    R: 128,
+    G: 128,
+    B: 128,
+    symbol: "?"
+};
+
 /**
  * GridManager Class
  * Manages the grid of tiles for the cross-stitch pattern.
@@ -50,6 +58,7 @@ class GridManager {
         // Fast lookup of tiles changed by the user (x,y keys)
         this.changedTiles = new Set();
         this.stitchesByColor = new Map();
+        this.colorDataByCode = new Map();
         this.patternCacheDirty = true;
         this.lastClickedX = 0;
         this.lastClickedY = 0;
@@ -579,9 +588,7 @@ class GridManager {
     }
 
     getTileSymbol(colorCode) {
-        const currentPattern = this.patternLoader.getCurrentPattern();
-        const colorObj = currentPattern.colors.find(c => c.dmcCode === colorCode);
-        return colorObj ? colorObj.symbol : '?';
+        return this.getDMCValuesFromCode(colorCode).symbol;
     }
 
     activateUIToolState(activeToolId) {
@@ -1394,6 +1401,10 @@ class GridManager {
     // ===== COLOR MANAGEMENT METHODS =====
 
     initializeColorArray(pattern) {
+        this.colorDataByCode = new Map(
+            pattern.colors.map(color => [color.dmcCode, color])
+        );
+
         // Clear color array for fresh start
         this.colorArray = [];
 
@@ -1450,13 +1461,7 @@ class GridManager {
     }
 
     getDMCValuesFromCode(code) {
-        const currentPattern = this.patternLoader.getCurrentPattern();
-        const colorObj = currentPattern.colors.find(obj => obj.dmcCode === code);
-        return colorObj || {
-            dmcName: "Unknown",
-            R: 128, G: 128, B: 128,
-            symbol: "?"
-        };
+        return this.colorDataByCode.get(code) || UNKNOWN_COLOR;
     }
 
     createOriginalThumbnail(maxSize = 128) {
