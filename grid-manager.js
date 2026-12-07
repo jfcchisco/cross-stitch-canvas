@@ -58,6 +58,7 @@ class GridManager {
         // Fast lookup of tiles changed by the user (x,y keys)
         this.changedTiles = new Set();
         this.stitchesByColor = new Map();
+        this.undoHistory = [];
         this.colorDataByCode = new Map();
         this.patternCacheDirty = true;
         this.lastClickedX = 0;
@@ -174,7 +175,6 @@ class GridManager {
                 return 0;
             }
             // this.displayCoordinateInfo(x, y);
-            console.log(this.getTileOriginalCode(x, y));
             return this.handleRestore(x, y, this.getTileOriginalCode(x, y));
             
         }
@@ -191,17 +191,16 @@ class GridManager {
         if(code === 'stitched' || code === 'empty') {
             return 0; // Tile already stitched
         }
+        const undoEntry = this.captureStitchState(x, y);
+        if (!undoEntry) {
+            return 0;
+        }
+
         // Update the tile's code in the pattern data
         this.updateCode(x, y, 'stitched');
-        //this.displayCoordinateInfo(x, y);
         this.updateChangesToColorArray('stitched', code, 1);
-
-        // Record change for undo functionality
-       /*  this.changeCounter++;
-        this.patternLoader.changeCounter = this.changeCounter;
-        this.patternLoader.recordChange(x, y, 'stitched', code); */
-        // Track changed tile for fast checks
-        // this.changedTiles.add(`${x},${y}`);
+        this.changedTiles.add(`${x},${y}`);
+        this.pushUndoBatch("paint", [undoEntry]);
         
         // Draw only the changed tile into the cached pattern and composite once
         const patternCtx = this.patternCanvas.getContext('2d');
@@ -233,25 +232,24 @@ class GridManager {
             if (!confirmed) return 0;
         }
 
-
-        
-        // Record change for undo functionality
-        // this.changeCounter++;
-        // this.patternLoader.changeCounter = this.changeCounter;
+        const undoEntries = tilesToFill
+            .map(({ x, y }) => this.captureStitchState(x, y))
+            .filter(Boolean);
+        if (undoEntries.length === 0) {
+            return 0;
+        }
         
         // Apply paint to all connected tiles and draw them directly to cache
         let tilesAffected = 0;
         const patternCtx = this.patternCanvas.getContext('2d');
-        for (let {x, y} of tilesToFill) {
+        for (const { x, y } of tilesToFill) {
             this.updateCode(x, y, 'stitched');
             this.updateChangesToColorArray('stitched', fillColor, 1);
-            this.drawChangedTileToPatternCanvas(patternCtx, x, y, 'stitched', fillColor);
-            /* this.patternLoader.recordChange(x, y, 'stitched', fillColor);
-            this.updateChangesToColorArray(fillColor, 1);
             this.changedTiles.add(`${x},${y}`);
-            this.drawChangedTileToPatternCanvas(patternCtx, x, y, fillColor); */
+            this.drawChangedTileToPatternCanvas(patternCtx, x, y, 'stitched', fillColor);
             tilesAffected++;
         }
+        this.pushUndoBatch("bucket fill", undoEntries);
 
         // Composite updated cache once (throttled)
         if (!this.renderScheduled) {
@@ -267,13 +265,15 @@ class GridManager {
     }
 
     handleRestore(x, y, code) {
-        // console.log("handleRestore called for tile: ", x, y);
-        if(this.getTileOriginalCode(x, y) === null) {
+        const undoEntry = this.captureStitchState(x, y);
+        if (!undoEntry || undoEntry.origCode === null) {
             return 0; // No original code to restore to
         }
         
         this.updateCode(x, y, code);
         this.updateChangesToColorArray(code, 'stitched', 1);
+        this.changedTiles.delete(`${x},${y}`);
+        this.pushUndoBatch("restore", [undoEntry]);
         const patternCtx = this.patternCanvas.getContext('2d');
         this.drawChangedTileToPatternCanvas(patternCtx, x, y, code, 'stitched');
         
@@ -285,44 +285,7 @@ class GridManager {
             });
         } 
         this.uiManager.updateFootnote("Tile restored to original color");
-        
-        // this.patternCacheDirty = true; // Mark cache dirty to trigger full redraw with restore changes
-        // this.refreshCanvas(true); // Force redraw to show restored tile
-
-        // this.displayCoordinateInfo(x, y);
-
-        // Find the original code for this tile
-        /* let originalCode = null;
-        for(let change of this.patternLoader.changes) {
-            if(change.X == x && change.Y == y) {
-                originalCode = change.originalCode;
-                break;
-            }
-        }
-        if(!originalCode) {
-            return 0; // No change record found, cannot restore
-         }*/
-        // Record the restore action as a new change for undo functionality
-        /* this.changeCounter++;
-        this.patternLoader.changeCounter = this.changeCounter;
-        this.patternLoader.recordChange(x, y, 'restore', originalCode);
-        this.updateChangesToColorArray(originalCode, -1);
-        this.changedTiles.delete(`${x},${y}`);
-        // Draw only the changed tile into the cached pattern and composite once
-        
-        this.drawChangedTileToPatternCanvas(patternCtx, x, y, originalCode); */
-        // Composite updated cache to visible canvas (throttled by renderScheduled)
-
-        
-        /* if (!this.renderScheduled) {
-            this.renderScheduled = true;
-            requestAnimationFrame(() => {
-                this.renderCanvas();
-                this.renderScheduled = false;
-            });
-        } */
-        // 
-        return;
+        return 1;
     }
 
     handleHighlight(x, y, code) {
@@ -335,24 +298,64 @@ class GridManager {
     }
 
     undo() {
-        if(this.patternLoader.changeCounter == 0) {
+        const batch = this.undoHistory.pop();
+        if (!batch) {
             return;
         }
-        for(let i=this.patternLoader.changes.length-1; i>=0; i--) {
-            let changeToUndo = this.patternLoader.changes[i];
-            if(changeToUndo.id == this.patternLoader.changeCounter) {
-                this.patternLoader.changes.splice(i, 1);
-                this.updateChangesToColorArray(changeToUndo.originalCode, -1);
-                // remove from changed set so isTileChanged is accurate
-                this.changedTiles.delete(`${changeToUndo.X},${changeToUndo.Y}`);
+
+        for (let index = batch.stitches.length - 1; index >= 0; index--) {
+            const previousState = batch.stitches[index];
+            const stitch = this.patternLoader.getStitchAt(previousState.X, previousState.Y);
+            if (!stitch) {
+                continue;
+            }
+
+            this.updateChangesToColorArray(previousState.dmcCode, stitch.dmcCode, 1);
+            this.updateStitchColorIndex(stitch, stitch.dmcCode, previousState.dmcCode);
+            stitch.dmcCode = previousState.dmcCode;
+            stitch.origCode = previousState.origCode;
+
+            const key = `${previousState.X},${previousState.Y}`;
+            if (previousState.wasChanged) {
+                this.changedTiles.add(key);
+            } else {
+                this.changedTiles.delete(key);
             }
         }
-        this.patternLoader.changeCounter--;
+
         // Rebuild the pattern cache because some tiles reverted
         this.patternCacheDirty = true;
         this.refreshCanvas(true);
-        this.uiManager.updateFootnote("Change undone");
-        
+        this.syncGridToolState();
+        this.uiManager.updateFootnote(`Undid ${batch.stitches.length === 1 ? "one stitch" : `${batch.stitches.length} stitches`}`);
+    }
+
+    captureStitchState(x, y) {
+        const stitch = this.patternLoader.getStitchAt(x, y);
+        if (!stitch) {
+            return null;
+        }
+
+        return {
+            X: stitch.X,
+            Y: stitch.Y,
+            dmcCode: stitch.dmcCode,
+            origCode: stitch.origCode,
+            wasChanged: this.isTileChanged(x, y)
+        };
+    }
+
+    pushUndoBatch(action, stitches) {
+        if (!stitches.length) {
+            return;
+        }
+        this.undoHistory.push({ action, stitches });
+        this.syncGridToolState();
+    }
+
+    clearUndoHistory() {
+        this.undoHistory.length = 0;
+        this.syncGridToolState();
     }
 
     updateChangesToColorArray(newCode, origCode, totalChanges) {
@@ -693,6 +696,11 @@ class GridManager {
             if (!element) continue;
             element.classList.toggle('activeTool', enabled);
             element.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        }
+
+        const undoTool = document.getElementById('undoTool');
+        if (undoTool) {
+            undoTool.setAttribute('aria-disabled', this.undoHistory.length ? 'false' : 'true');
         }
 
         const pathTool = document.getElementById('pathTool');
@@ -1535,12 +1543,7 @@ class GridManager {
     }
 
     getTileOriginalCode(x, y) {
-        const currentPattern = this.patternLoader.getCurrentPattern();
-        const stitch = currentPattern.stitches.find(s => s.X === x && s.Y === y);
-        if(stitch) {
-            return stitch.origCode;
-        }
-        return null;
+        return this.patternLoader.getStitchAt(x, y)?.origCode ?? null;
     }
 
     getColorArray() {

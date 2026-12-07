@@ -280,6 +280,7 @@ function loadJSON(data, options = {}) {
     // Reset edit and route state for regular pattern transitions. Highlight and
     // contrast remain available until settings are applied or preserved by the caller.
     gridManager.resetInteractionState();
+    gridManager.clearUndoHistory();
 
     // Set the final viewport size before initializing the canvas layers and zoom.
     tileContainer.style.height = (document.body.offsetHeight - 130 - 25)+"px";
@@ -382,6 +383,7 @@ function bindUiEvents() {
         highlight: () => gridManager.activateHighlight(),
         paint: () => gridManager.activatePaint(),
         bucket: () => gridManager.activateBucket(),
+        undo: () => gridManager.undo(),
         restore: () => gridManager.activateRestore(),
         highContrast: () => gridManager.activateHighContrast(),
         previewOpen,

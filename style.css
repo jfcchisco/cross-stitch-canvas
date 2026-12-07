@@ -246,6 +246,14 @@ canvas {
     background-color: orangered;
 }
 
+#undoTool[aria-disabled="true"] {
+    opacity: 0.45;
+}
+
+#undoTool[aria-disabled="true"] .tool {
+    cursor: not-allowed;
+}
+
 .toolImage {
     height: 40px;
     padding: 5px;
