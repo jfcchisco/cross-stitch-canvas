@@ -61,6 +61,10 @@ class GridManager {
         this.undoHistory = [];
         this.colorDataByCode = new Map();
         this.patternCacheDirty = true;
+        this.canvasTooltip = document.getElementById("stitchTooltip");
+        this.canvasTooltipTimer = null;
+        this.canvasTooltipKey = null;
+        this.canvasTooltipPointer = null;
         this.lastClickedX = 0;
         this.lastClickedY = 0;
         this.canvasRenderer = new GridCanvasRenderer(
@@ -588,6 +592,94 @@ class GridManager {
     getCoordinateColors(x, y) {
         if (this.isTileChanged(x, y)) return "stitched";
         return this.patternLoader.getStitchAt(x, y)?.dmcCode ?? null;
+    }
+
+    updateCanvasTooltip(event) {
+        if (this.isDragging || !this.patternLoader.getCurrentPattern()) {
+            this.hideCanvasTooltip();
+            return;
+        }
+
+        const canvas = this.tileCanvas;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = (canvas.width / canvas.clientWidth) * this.cameraZoom;
+        const scaleY = (canvas.height / canvas.clientHeight) * this.cameraZoom;
+        if (!scaleX || !scaleY) {
+            this.hideCanvasTooltip();
+            return;
+        }
+
+        const translateX = -window.innerWidth / 2 + this.cameraOffset.x;
+        const translateY = -window.innerHeight / 2 + this.cameraOffset.y;
+        const worldX = (event.clientX - rect.left) / scaleX - translateX;
+        const worldY = (event.clientY - rect.top) / scaleY - translateY;
+        const x = Math.floor(worldX / this.tileSize);
+        const y = Math.floor(worldY / this.tileSize);
+        const stitch = this.patternLoader.getStitchAt(x, y);
+
+        if (!stitch) {
+            this.hideCanvasTooltip();
+            return;
+        }
+
+        const key = `${x},${y}`;
+        this.canvasTooltipPointer = { x: event.clientX, y: event.clientY };
+        if (this.canvasTooltipKey === key) {
+            if (!this.canvasTooltip.hidden) {
+                this.positionCanvasTooltip();
+            }
+            return;
+        }
+
+        this.hideCanvasTooltip();
+        this.canvasTooltipKey = key;
+        this.canvasTooltipPointer = { x: event.clientX, y: event.clientY };
+        this.canvasTooltip.textContent = this.getStitchTooltipText(stitch);
+        this.canvasTooltipTimer = window.setTimeout(() => {
+            if (this.canvasTooltipKey !== key) {
+                return;
+            }
+            this.canvasTooltipTimer = null;
+            this.canvasTooltip.hidden = false;
+            this.canvasTooltip.setAttribute("aria-hidden", "false");
+            this.positionCanvasTooltip();
+        }, 600);
+    }
+
+    getStitchTooltipText(stitch) {
+        const colorCode = stitch.dmcCode === "stitched" ? stitch.origCode : stitch.dmcCode;
+        if (!colorCode || colorCode === "empty") {
+            return `X: ${stitch.X + 1}, Y: ${stitch.Y + 1}\nEmpty stitch`;
+        }
+
+        const color = this.getDMCValuesFromCode(colorCode);
+        const status = stitch.dmcCode === "stitched" ? "Stitched" : "Unstitched";
+        return `X: ${stitch.X + 1}, Y: ${stitch.Y + 1}\n${colorCode} - ${color.dmcName} (${color.symbol})\n${status}`;
+    }
+
+    positionCanvasTooltip() {
+        if (!this.canvasTooltipPointer || this.canvasTooltip.hidden) {
+            return;
+        }
+
+        const margin = 8;
+        const offset = 14;
+        const { x, y } = this.canvasTooltipPointer;
+        const maxLeft = Math.max(margin, window.innerWidth - this.canvasTooltip.offsetWidth - margin);
+        const maxTop = Math.max(margin, window.innerHeight - this.canvasTooltip.offsetHeight - margin);
+        this.canvasTooltip.style.left = `${Math.min(x + offset, maxLeft)}px`;
+        this.canvasTooltip.style.top = `${Math.min(y + offset, maxTop)}px`;
+    }
+
+    hideCanvasTooltip() {
+        if (this.canvasTooltipTimer !== null) {
+            window.clearTimeout(this.canvasTooltipTimer);
+            this.canvasTooltipTimer = null;
+        }
+        this.canvasTooltipKey = null;
+        this.canvasTooltipPointer = null;
+        this.canvasTooltip.hidden = true;
+        this.canvasTooltip.setAttribute("aria-hidden", "true");
     }
 
     getTileSymbol(colorCode) {
@@ -1265,6 +1357,7 @@ class GridManager {
     }
         
     onPointerDown(e) {
+        this.hideCanvasTooltip();
         this.isDragging = true;
         const eventLoc = this.getEventLocation(e);
         this.dragStart.x = eventLoc.x / this.cameraZoom - this.cameraOffset.x;

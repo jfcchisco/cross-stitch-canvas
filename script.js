@@ -416,13 +416,18 @@ function bindUiEvents() {
 
     document.getElementById("googleSignOutButton").addEventListener("click", () => googleAuth.signOut());
     document.getElementById("tileCanvas").addEventListener("wheel", event => {
+        gridManager.hideCanvasTooltip();
         const zoomAmount = -event.deltaY * gridManager.scrollSensitivity;
         gridManager.adjustCanvasZoom(zoomAmount, null, event);
     });
 
     document.getElementById("tileCanvas").addEventListener("mousedown", event => gridManager.onPointerDown(event));
     document.getElementById("tileCanvas").addEventListener("mouseup", event => gridManager.onPointerUp(event));
-    document.getElementById("tileCanvas").addEventListener("mousemove", event => gridManager.onPointerMove(event));
+    document.getElementById("tileCanvas").addEventListener("mousemove", event => {
+        gridManager.updateCanvasTooltip(event);
+        gridManager.onPointerMove(event);
+    });
+    document.getElementById("tileCanvas").addEventListener("mouseleave", () => gridManager.hideCanvasTooltip());
 
     document.getElementById("tileCanvas").addEventListener("touchstart", event => {
         event.preventDefault();
@@ -442,6 +447,7 @@ function bindUiEvents() {
     document.getElementById("tileCanvas").addEventListener("contextmenu", event => event.preventDefault());
 
     window.addEventListener('resize', function() {
+        gridManager.hideCanvasTooltip();
         const height = document.body.offsetHeight - 130 - 25;
         tileContainer.style.height = `${height}px`;
         if (patternLoader.getCurrentPattern()) {

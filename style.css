@@ -44,6 +44,22 @@ canvas {
     pointer-events: none;
 }
 
+.stitch-tooltip {
+    position: fixed;
+    z-index: 10;
+    max-width: min(280px, calc(100vw - 16px));
+    padding: 7px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 5px;
+    background: rgba(24, 28, 32, 0.96);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: pre-line;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
 #previewCanvas {
     position: relative;
 }
