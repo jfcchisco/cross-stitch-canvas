@@ -940,6 +940,46 @@ class GridManager {
         }
     }
 
+    drawStitchedMarks(ctx) {
+        const stitches = this.stitchesByColor.get("stitched");
+        if (!stitches || stitches.size === 0) {
+            return;
+        }
+
+        const marksByColor = new Map();
+        for (const stitch of stitches) {
+            const colorData = this.getDMCValuesFromCode(stitch.origCode);
+            const [, markColor] = this.getTileColorsBasedOnFlags(
+                "stitched",
+                colorData.R,
+                colorData.G,
+                colorData.B,
+                false
+            );
+            let marks = marksByColor.get(markColor);
+            if (!marks) {
+                marks = [];
+                marksByColor.set(markColor, marks);
+            }
+            marks.push(stitch);
+        }
+
+        ctx.lineWidth = 2;
+        for (const [markColor, colorStitches] of marksByColor) {
+            ctx.beginPath();
+            for (const stitch of colorStitches) {
+                const x = stitch.X * this.tileSize;
+                const y = stitch.Y * this.tileSize;
+                ctx.moveTo(x + 3, y + 3);
+                ctx.lineTo(x + this.tileSize - 3, y + this.tileSize - 3);
+                ctx.moveTo(x + this.tileSize - 3, y + 3);
+                ctx.lineTo(x + 3, y + this.tileSize - 3);
+            }
+            ctx.strokeStyle = markColor;
+            ctx.stroke();
+        }
+    }
+
     buildStitchesByColor() {
         this.stitchesByColor.clear();
         const currentPattern = this.patternLoader.getCurrentPattern();

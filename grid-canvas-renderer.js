@@ -96,6 +96,7 @@ export default class GridCanvasRenderer {
             if (highlightedStitches) {
                 grid.drawHighlightedStitches(context, highlightedStitches);
             }
+            grid.drawStitchedMarks(context);
             grid.drawLines(context);
         }
 
