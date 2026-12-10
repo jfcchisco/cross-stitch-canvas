@@ -594,27 +594,37 @@ class GridManager {
         return this.patternLoader.getStitchAt(x, y)?.dmcCode ?? null;
     }
 
+    getCanvasCoordinates(clientX, clientY) {
+        const canvas = this.tileCanvas;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = (canvas.width / canvas.clientWidth) * this.cameraZoom;
+        const scaleY = (canvas.height / canvas.clientHeight) * this.cameraZoom;
+        if (!scaleX || !scaleY) {
+            return null;
+        }
+
+        const translateX = -window.innerWidth / 2 + this.cameraOffset.x;
+        const translateY = -window.innerHeight / 2 + this.cameraOffset.y;
+        return {
+            x: (clientX - rect.left) / scaleX - translateX,
+            y: (clientY - rect.top) / scaleY - translateY
+        };
+    }
+
     updateCanvasTooltip(event) {
         if (this.isDragging || !this.patternLoader.getCurrentPattern()) {
             this.hideCanvasTooltip();
             return;
         }
 
-        const canvas = this.tileCanvas;
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = (canvas.width / canvas.clientWidth) * this.cameraZoom;
-        const scaleY = (canvas.height / canvas.clientHeight) * this.cameraZoom;
-        if (!scaleX || !scaleY) {
+        const coordinates = this.getCanvasCoordinates(event.clientX, event.clientY);
+        if (!coordinates) {
             this.hideCanvasTooltip();
             return;
         }
 
-        const translateX = -window.innerWidth / 2 + this.cameraOffset.x;
-        const translateY = -window.innerHeight / 2 + this.cameraOffset.y;
-        const worldX = (event.clientX - rect.left) / scaleX - translateX;
-        const worldY = (event.clientY - rect.top) / scaleY - translateY;
-        const x = Math.floor(worldX / this.tileSize);
-        const y = Math.floor(worldY / this.tileSize);
+        const x = Math.floor(coordinates.x / this.tileSize);
+        const y = Math.floor(coordinates.y / this.tileSize);
         const stitch = this.patternLoader.getStitchAt(x, y);
 
         if (!stitch) {
@@ -1375,8 +1385,11 @@ class GridManager {
         this.mouseUp.x = eventLoc.x;
         this.mouseUp.y = eventLoc.y;
         const canvas = document.getElementById("tileCanvas");
-        this.canvasClick.x = (eventLoc.x - canvas.getBoundingClientRect().x) / this.cameraZoom - (this.cameraOffset.x - canvas.parentElement.offsetWidth / 2);
-        this.canvasClick.y = (eventLoc.y - canvas.getBoundingClientRect().y) / this.cameraZoom - (this.cameraOffset.y - canvas.parentElement.offsetHeight / 2) + 77.5; // Why 77.5 you ask? Hell I don't know
+        const coordinates = this.getCanvasCoordinates(eventLoc.x, eventLoc.y);
+        if (!coordinates) {
+            return;
+        }
+        this.canvasClick = coordinates;
 
         if(this.mouseDown.x === this.mouseUp.x && this.mouseDown.y === this.mouseUp.y) {
             if(this.canvasClick.x < 0 || this.canvasClick.y < 0) {
@@ -1404,8 +1417,12 @@ class GridManager {
         
         if(this.mouseDown.x === this.mouseUp.x && this.mouseDown.y === this.mouseUp.y) {
             const canvas = document.getElementById("tileCanvas");
-            this.canvasClick.x = (e.changedTouches[0].clientX - canvas.getBoundingClientRect().x) / this.cameraZoom - (this.cameraOffset.x - canvas.parentElement.offsetWidth / 2);
-            this.canvasClick.y = (e.changedTouches[0].clientY - canvas.getBoundingClientRect().y) / this.cameraZoom - (this.cameraOffset.y - canvas.parentElement.offsetHeight / 2) + 77.5; // Why 77.5 you ask? Hell I don't know  
+            const touch = e.changedTouches[0];
+            const coordinates = this.getCanvasCoordinates(touch.clientX, touch.clientY);
+            if (!coordinates) {
+                return;
+            }
+            this.canvasClick = coordinates;
             if(this.canvasClick.x < 0 || this.canvasClick.y < 0) {
                 return;
             } else if(this.canvasClick.x > canvas.width || this.canvasClick.y > canvas.height) {
