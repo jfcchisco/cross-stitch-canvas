@@ -63,6 +63,7 @@ class GridManager {
         this.patternCacheDirty = true;
         this.canvasTooltip = document.getElementById("stitchTooltip");
         this.canvasTooltipTimer = null;
+        this.canvasTooltipHideTimer = null;
         this.canvasTooltipKey = null;
         this.canvasTooltipPointer = null;
         this.lastClickedX = 0;
@@ -643,6 +644,7 @@ class GridManager {
             if (!this.canvasTooltip.hidden) {
                 this.positionCanvasTooltip();
             }
+            this.resetCanvasTooltipHideTimer();
             return;
         }
 
@@ -659,6 +661,17 @@ class GridManager {
             this.canvasTooltip.setAttribute("aria-hidden", "false");
             this.positionCanvasTooltip();
         }, 600);
+        this.resetCanvasTooltipHideTimer();
+    }
+
+    resetCanvasTooltipHideTimer() {
+        if (this.canvasTooltipHideTimer !== null) {
+            window.clearTimeout(this.canvasTooltipHideTimer);
+        }
+        this.canvasTooltipHideTimer = window.setTimeout(() => {
+            this.canvasTooltipHideTimer = null;
+            this.hideCanvasTooltip();
+        }, 10_000);
     }
 
     getStitchTooltipText(stitch) {
@@ -690,6 +703,10 @@ class GridManager {
         if (this.canvasTooltipTimer !== null) {
             window.clearTimeout(this.canvasTooltipTimer);
             this.canvasTooltipTimer = null;
+        }
+        if (this.canvasTooltipHideTimer !== null) {
+            window.clearTimeout(this.canvasTooltipHideTimer);
+            this.canvasTooltipHideTimer = null;
         }
         this.canvasTooltipKey = null;
         this.canvasTooltipPointer = null;
@@ -962,7 +979,7 @@ class GridManager {
             const markColor = contrastColor === "white"
                 ? "white"
                 : this.highFlag && this.highlightedColor !== "stitched"
-                    ? "#666666"
+                    ? "#999999"
                     : "#222222";
             let colorStitches = marksByColor.get(markColor);
             if (!colorStitches) {
