@@ -118,7 +118,12 @@ class GridManager {
             this.syncPathState();
         }
         this.syncGridToolState();
-        this.renderHighlightLayer();
+        if (this.highFlag) {
+            this.renderHighlightLayer();
+        } else {
+            this.patternCacheDirty = true;
+            this.renderCanvas();
+        }
     }
 
     pathToggle() {
@@ -471,7 +476,7 @@ class GridManager {
         // Draw stitched X
         if(newCode === "stitched"){
             patternCtx.beginPath();
-            patternCtx.strokeStyle = spanColor;
+            patternCtx.strokeStyle = this.getContrastColor(R, G, B);
             patternCtx.lineWidth = 2;
             patternCtx.moveTo(x + 3, y + 3);
             patternCtx.lineTo(x + this.tileSize - 3, y + this.tileSize - 3);
@@ -946,28 +951,27 @@ class GridManager {
             return;
         }
 
+        ctx.lineWidth = Math.max(
+            1,
+            Math.min(4, 1 + ((this.tileSize - 15) / (50 - 15)) * (4 - 1))
+        );
         const marksByColor = new Map();
         for (const stitch of stitches) {
             const colorData = this.getDMCValuesFromCode(stitch.origCode);
-            const [, markColor] = this.getTileColorsBasedOnFlags(
-                "stitched",
-                colorData.R,
-                colorData.G,
-                colorData.B,
-                false
-            );
-            let marks = marksByColor.get(markColor);
-            if (!marks) {
-                marks = [];
-                marksByColor.set(markColor, marks);
+            const contrastColor = this.getContrastColor(colorData.R, colorData.G, colorData.B);
+            const markColor = contrastColor === "white"
+                ? "white"
+                : this.highFlag && this.highlightedColor !== "stitched"
+                    ? "#666666"
+                    : "#222222";
+            let colorStitches = marksByColor.get(markColor);
+            if (!colorStitches) {
+                colorStitches = [];
+                marksByColor.set(markColor, colorStitches);
             }
-            marks.push(stitch);
+            colorStitches.push(stitch);
         }
 
-        ctx.lineWidth = Math.max(
-            1,
-            Math.min(5, 1 + ((this.tileSize - 15) / (50 - 15)) * (5 - 1))
-        );
         for (const [markColor, colorStitches] of marksByColor) {
             ctx.beginPath();
             for (const stitch of colorStitches) {
@@ -1106,7 +1110,7 @@ class GridManager {
 
         if (dmcCode === "stitched") {
             ctx.beginPath();
-            ctx.strokeStyle = spanColor;
+            ctx.strokeStyle = this.getContrastColor(colorData.R, colorData.G, colorData.B);
             ctx.lineWidth = 2;
             ctx.moveTo(x + 3, y + 3);
             ctx.lineTo(x + this.tileSize - 3, y + this.tileSize - 3);
