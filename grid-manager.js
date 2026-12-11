@@ -964,7 +964,10 @@ class GridManager {
             marks.push(stitch);
         }
 
-        ctx.lineWidth = 2;
+        ctx.lineWidth = Math.max(
+            1,
+            Math.min(5, 1 + ((this.tileSize - 15) / (50 - 15)) * (5 - 1))
+        );
         for (const [markColor, colorStitches] of marksByColor) {
             ctx.beginPath();
             for (const stitch of colorStitches) {
