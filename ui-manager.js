@@ -121,6 +121,22 @@ class UIManager {
                     )[0];
                 }
             );
+            if (this.gridManager.highFlag) {
+                this.previewRenderer.drawHighlightLayer(
+                    ctx,
+                    box,
+                    this.gridManager.tileSize,
+                    () => {
+                        const highlightedStitches = this.gridManager.stitchesByColor.get(
+                            this.gridManager.highlightedColor
+                        );
+                        if (highlightedStitches) {
+                            this.gridManager.drawHighlightedStitches(ctx, highlightedStitches);
+                        }
+                        this.gridManager.drawStitchedMarks(ctx);
+                    }
+                );
+            }
 
             let createPathDiv = document.getElementsByClassName("pathButtons")[0];
             let inputFields = document.getElementsByClassName("inputFields")[0];

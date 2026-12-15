@@ -45,6 +45,17 @@ export default class PreviewRenderer {
         }
     }
 
+    drawHighlightLayer(ctx, box, tileSize, drawHighlightedContent) {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+        ctx.save();
+        const scale = box / tileSize;
+        ctx.scale(scale, scale);
+        drawHighlightedContent();
+        ctx.restore();
+    }
+
     drawPathBase(ctx, box, stitches, highlightedColor, isTileChanged) {
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
         ctx.fillStyle = "#ffffff";
