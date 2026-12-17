@@ -1226,12 +1226,14 @@ class GridManager {
             
             if(tileCount % tileCountPrint == 0 && tileCount > 0 && tileCount < this.patternLoader.getRows()) {
                 ctx.fillStyle = 'darkblue';
-                ctx.font = `15px Arial`;
+                ctx.font = `14px Arial`;
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText(tileCount / 10 , rulerWidth - 15, y - 10);
-                ctx.textAlign = "center";
-                ctx.fillText(0, rulerWidth - 15, y + 6);
+                ctx.save();
+                ctx.translate(rulerWidth / 2 - 2, y);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillText(tileCount, -0, 0);
+                ctx.restore();
             }
             tileCount++;
         }
@@ -1263,12 +1265,10 @@ class GridManager {
             }
             if(tileCount % tileCountPrint == 0 && tileCount > 0 && tileCount < this.patternLoader.getCols()) {
                 ctx.fillStyle = 'darkblue';
-                ctx.font = `15px Arial`;
-                ctx.textAlign = "right";
-                ctx.textBaseline = "middle";
-                ctx.fillText(tileCount / 10 , x, rulerWidth - 15);
+                ctx.font = `14px Arial`;
                 ctx.textAlign = "center";
-                ctx.fillText(0, x + 6, rulerWidth - 15);
+                ctx.textBaseline = "middle";
+                ctx.fillText(tileCount, x, rulerWidth / 2 - 2);
             }
             tileCount++;
         }
