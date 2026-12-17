@@ -5,6 +5,7 @@ export default class FlossUsageView {
         this.onSelectColor = onSelectColor;
         this.onSortTable = onSortTable;
         this.onApplySort = onApplySort;
+        this.searchQuery = "";
     }
 
     render({
@@ -31,6 +32,7 @@ export default class FlossUsageView {
 
         this.renderColorSelectors(paletteColorArray);
         const sortingControls = this.createSortingControls(sortMode);
+        const searchControl = this.createSearchControl();
 
         const table = document.createElement("table");
         const headerRow = document.createElement("tr");
@@ -40,6 +42,7 @@ export default class FlossUsageView {
             headerRow.appendChild(cell);
         }
         table.appendChild(headerRow);
+        const tableBody = document.createElement("tbody");
 
         for (const color of colorArray) {
             if (color.code === "empty") {
@@ -56,11 +59,43 @@ export default class FlossUsageView {
             this.appendCell(row, color.name, null, color.code === highlightedColor);
             this.appendCell(row, color.count, "right", color.code === highlightedColor);
             this.appendCell(row, color.largestCluster, "right", color.code === highlightedColor);
-            table.appendChild(row);
+            tableBody.appendChild(row);
         }
+        table.appendChild(tableBody);
+        this.filterTableRows(table, this.searchQuery);
+        searchControl.input.addEventListener("input", () => {
+            this.searchQuery = searchControl.input.value;
+            this.filterTableRows(table, this.searchQuery);
+        });
 
         const modalList = document.getElementById("modalList");
-        modalList.replaceChildren(sortingControls, table);
+        modalList.replaceChildren(sortingControls, searchControl.container, table);
+    }
+
+    createSearchControl() {
+        const container = document.createElement("div");
+        container.className = "floss-search-control";
+
+        const label = document.createElement("label");
+        label.htmlFor = "flossTableSearch";
+        label.textContent = "Search colors:";
+
+        const input = document.createElement("input");
+        input.id = "flossTableSearch";
+        input.type = "search";
+        input.placeholder = "Filter table values...";
+        input.value = this.searchQuery;
+        input.autocomplete = "off";
+
+        container.append(label, input);
+        return { container, input };
+    }
+
+    filterTableRows(table, query) {
+        const normalizedQuery = query.trim().toLocaleLowerCase();
+        for (const row of table.tBodies[0].rows) {
+            row.hidden = !row.textContent.toLocaleLowerCase().includes(normalizedQuery);
+        }
     }
 
     createSortingControls(sortMode) {

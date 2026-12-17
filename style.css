@@ -409,6 +409,23 @@ table, th, td {
     border-color: #1a73e8;
 }
 
+.floss-search-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+}
+
+.floss-search-control input {
+    min-height: 32px;
+    min-width: min(240px, 100%);
+    padding: 5px 8px;
+    border: 1px solid #777;
+    border-radius: 4px;
+    font: inherit;
+}
+
 .borderLeft {
     border-left: 1px solid black;
 }
