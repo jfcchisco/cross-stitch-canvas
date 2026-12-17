@@ -1,11 +1,22 @@
 export default class FlossUsageView {
-    constructor(colorTemplate, colorContainer, onSelectColor) {
+    constructor(colorTemplate, colorContainer, onSelectColor, onSortTable, onApplySort) {
         this.colorTemplate = colorTemplate;
         this.colorContainer = colorContainer;
         this.onSelectColor = onSelectColor;
+        this.onSortTable = onSortTable;
+        this.onApplySort = onApplySort;
     }
 
-    render({ colorArray, stitched, totalStitches, currentPattern, colorCount, highlightedColor }) {
+    render({
+        colorArray,
+        paletteColorArray,
+        sortMode,
+        stitched,
+        totalStitches,
+        currentPattern,
+        colorCount,
+        highlightedColor
+    }) {
         const height = currentPattern.properties.height;
         const width = currentPattern.properties.width;
         const heightCm = (height * 0.185).toFixed(1);
@@ -18,11 +29,12 @@ export default class FlossUsageView {
             `<b>Progress:</b>&nbsp${stitched}/${totalStitches} stitched (${percentage}%)`;
         document.getElementById("flossCount").innerHTML = `<b>Color count:</b>&nbsp${colorCount}`;
 
-        this.renderColorSelectors(colorArray);
+        this.renderColorSelectors(paletteColorArray);
+        const sortingControls = this.createSortingControls(sortMode);
 
         const table = document.createElement("table");
         const headerRow = document.createElement("tr");
-        for (const heading of ["Color", "Symbol", "Code", "Name", "Count"]) {
+        for (const heading of ["Color", "Symbol", "Code", "Name", "Count", "Largest cluster"]) {
             const cell = document.createElement("th");
             cell.textContent = heading;
             headerRow.appendChild(cell);
@@ -43,11 +55,51 @@ export default class FlossUsageView {
             this.appendCell(row, color.code, "right", color.code === highlightedColor);
             this.appendCell(row, color.name, null, color.code === highlightedColor);
             this.appendCell(row, color.count, "right", color.code === highlightedColor);
+            this.appendCell(row, color.largestCluster, "right", color.code === highlightedColor);
             table.appendChild(row);
         }
 
         const modalList = document.getElementById("modalList");
-        modalList.replaceChildren(table);
+        modalList.replaceChildren(sortingControls, table);
+    }
+
+    createSortingControls(sortMode) {
+        const controls = document.createElement("div");
+        controls.className = "floss-sort-controls";
+
+        const label = document.createElement("label");
+        label.htmlFor = "flossSortMode";
+        label.textContent = "Sort by:";
+
+        const select = document.createElement("select");
+        select.id = "flossSortMode";
+        const sortOptions = [
+            ["count-desc", "Remaining stitches (most to fewest)"],
+            ["cluster-desc", "Largest color cluster (largest first)"],
+            ["shade-dark-bright", "Rainbow shades (dark to bright)"],
+            ["shade-bright-dark", "Rainbow shades (bright to dark)"]
+        ];
+        for (const [value, text] of sortOptions) {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = text;
+            select.appendChild(option);
+        }
+        select.value = sortMode;
+
+        const sortButton = document.createElement("button");
+        sortButton.type = "button";
+        sortButton.textContent = "Sort table";
+        sortButton.addEventListener("click", () => this.onSortTable(select.value));
+
+        const applyButton = document.createElement("button");
+        applyButton.type = "button";
+        applyButton.textContent = "Apply to color list";
+        applyButton.title = "Apply the current table sort to the color list";
+        applyButton.addEventListener("click", () => this.onApplySort());
+
+        controls.append(label, select, sortButton, applyButton);
+        return controls;
     }
 
     renderColorSelectors(colorArray) {

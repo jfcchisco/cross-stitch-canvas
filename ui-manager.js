@@ -16,13 +16,17 @@ class UIManager {
         this.patternLoader = null;
         this.colorTemplate = document.querySelector("[data-color-template]");
         this.colorContainer = document.querySelector("[data-color-container]");
+        this.flossTableSortMode = "count-desc";
+        this.colorContainerSortMode = "count-desc";
         this.pathPlanner = new PathPlanner();
         this.pathRenderer = pathRenderer;
         this.previewRenderer = new PreviewRenderer();
         this.flossUsageView = new FlossUsageView(
             this.colorTemplate,
             this.colorContainer,
-            (color, symbol) => this.gridManager.selectColor(color, symbol)
+            (color, symbol) => this.gridManager.selectColor(color, symbol),
+            mode => this.sortFlossUsageTable(mode),
+            () => this.applyFlossUsageSort()
         );
         this.CLUSTER_SEQUENCE = [];
         this.SEQUENCED_COLOR = null;
@@ -46,9 +50,18 @@ class UIManager {
 
     //* Fill Floss Usage Modal *
 
-    fillFlossUsage() {
-        const colorArray = this.gridManager.getColorArray();
-        colorArray.sort((first, second) => second.count - first.count);
+    fillFlossUsage({ synchronizeHighlight = true } = {}) {
+        const largestClusters = this.getLargestColorClusters();
+        const colorArray = this.getSortedFlossColors(
+            this.gridManager.getColorArray(),
+            this.flossTableSortMode,
+            largestClusters
+        );
+        const paletteColorArray = this.getSortedFlossColors(
+            this.gridManager.getColorArray(),
+            this.colorContainerSortMode,
+            largestClusters
+        );
         let stitched = 0;
         let totalStitches = 0;
         for (const color of colorArray) {
@@ -62,6 +75,8 @@ class UIManager {
 
         this.flossUsageView.render({
             colorArray,
+            paletteColorArray,
+            sortMode: this.flossTableSortMode,
             stitched,
             totalStitches,
             currentPattern: this.patternLoader.getCurrentPattern(),
@@ -69,9 +84,130 @@ class UIManager {
             highlightedColor: this.gridManager.highlightedColor
         });
         
-        if (this.gridManager.highFlag) {
+        if (synchronizeHighlight && this.gridManager.highFlag) {
             this.gridManager.selectColor(this.gridManager.highlightedColor, this.gridManager.highlightedSymbol);
         }
+    }
+
+    sortFlossUsageTable(mode) {
+        this.flossTableSortMode = mode;
+        this.fillFlossUsage({ synchronizeHighlight: false });
+    }
+
+    applyFlossUsageSort() {
+        this.colorContainerSortMode = this.flossTableSortMode;
+        const colorArray = this.getSortedFlossColors(
+            this.gridManager.getColorArray(),
+            this.colorContainerSortMode,
+            this.getLargestColorClusters()
+        );
+        this.flossUsageView.renderColorSelectors(colorArray);
+    }
+
+    getSortedFlossColors(colorArray, mode, largestClusters) {
+        const colors = colorArray.map(color => ({
+            ...color,
+            largestCluster: largestClusters.get(color.code) ?? 0
+        }));
+        const compareCode = (first, second) => first.code.localeCompare(second.code);
+        const isStitched = color => color.code === "stitched";
+
+        return colors.sort((first, second) => {
+            if (isStitched(first) !== isStitched(second)) {
+                return isStitched(first) ? 1 : -1;
+            }
+
+            if (mode === "cluster-desc") {
+                return second.largestCluster - first.largestCluster
+                    || second.count - first.count
+                    || compareCode(first, second);
+            }
+
+            if (mode === "shade-dark-bright" || mode === "shade-bright-dark") {
+                const direction = mode === "shade-dark-bright" ? 1 : -1;
+                return direction * (this.getColorHue(first) - this.getColorHue(second))
+                    || direction * (this.getColorLuminance(first) - this.getColorLuminance(second))
+                    || direction * compareCode(first, second);
+            }
+
+            return second.count - first.count || compareCode(first, second);
+        });
+    }
+
+    getLargestColorClusters() {
+        const currentPattern = this.patternLoader.getCurrentPattern();
+        const cols = this.patternLoader.getCols();
+        const positionsByColor = new Map();
+        for (const stitch of currentPattern.stitches) {
+            if (stitch.dmcCode === "empty" || stitch.dmcCode === "stitched") {
+                continue;
+            }
+            let positions = positionsByColor.get(stitch.dmcCode);
+            if (!positions) {
+                positions = new Set();
+                positionsByColor.set(stitch.dmcCode, positions);
+            }
+            positions.add(stitch.Y * cols + stitch.X);
+        }
+
+        const largestClusters = new Map();
+        for (const [code, positions] of positionsByColor) {
+            const remaining = new Set(positions);
+            let largest = 0;
+            for (const start of positions) {
+                if (!remaining.delete(start)) {
+                    continue;
+                }
+
+                const queue = [start];
+                let clusterSize = 0;
+                for (let index = 0; index < queue.length; index++) {
+                    const position = queue[index];
+                    const x = position % cols;
+                    clusterSize++;
+                    const neighbors = [];
+                    if (x > 0) neighbors.push(position - 1);
+                    if (x < cols - 1) neighbors.push(position + 1);
+                    if (position >= cols) neighbors.push(position - cols);
+                    neighbors.push(position + cols);
+
+                    for (const neighbor of neighbors) {
+                        if (remaining.delete(neighbor)) {
+                            queue.push(neighbor);
+                        }
+                    }
+                }
+                largest = Math.max(largest, clusterSize);
+            }
+            largestClusters.set(code, largest);
+        }
+        return largestClusters;
+    }
+
+    getColorHue(color) {
+        const red = color.R / 255;
+        const green = color.G / 255;
+        const blue = color.B / 255;
+        const maximum = Math.max(red, green, blue);
+        const minimum = Math.min(red, green, blue);
+        const difference = maximum - minimum;
+        if (difference === 0) {
+            return 0;
+        }
+
+        let hue;
+        if (maximum === red) {
+            hue = ((green - blue) / difference) % 6;
+        } else if (maximum === green) {
+            hue = (blue - red) / difference + 2;
+        } else {
+            hue = (red - green) / difference + 4;
+        }
+        return hue * 60 < 0 ? hue * 60 + 360 : hue * 60;
+    }
+
+    getColorLuminance(color) {
+        return color.R * 0.299 + color.G * 0.587 + color.B * 0.114;
     }
 
     flossUsageClose() {

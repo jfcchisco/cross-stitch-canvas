@@ -380,6 +380,35 @@ table, th, td {
     border-collapse: collapse;
 }
 
+.floss-sort-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+}
+
+.floss-sort-controls select,
+.floss-sort-controls button {
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid #777;
+    border-radius: 4px;
+    background: white;
+    color: #222;
+    font: inherit;
+}
+
+.floss-sort-controls button {
+    cursor: pointer;
+}
+
+.floss-sort-controls button:hover,
+.floss-sort-controls button:focus-visible {
+    background: #eef5ff;
+    border-color: #1a73e8;
+}
+
 .borderLeft {
     border-left: 1px solid black;
 }
