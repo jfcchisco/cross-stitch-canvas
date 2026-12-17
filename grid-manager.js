@@ -37,6 +37,7 @@ class GridManager {
         this.maxHeight = 50;
         this.minHeight = 10;
         this.defaultHeight = 20;
+        this.rulerWidth = 25;
         // Canvas parameters
         this.tileSize = 15;
         this.cameraOffset = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -425,10 +426,7 @@ class GridManager {
     }
 
     zoomReset() {
-        const canvas = document.getElementById('tileCanvas');
-        this.minZoom = Math.min(this.tileContainer.offsetHeight / canvas.height, this.tileContainer.offsetWidth / canvas.width) * 0.95;
-        this.cameraZoom = this.minZoom;
-        this.cameraOffset = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        this.resetCanvasZoom();
         // Schedule a single render instead of rendering on every move
         if (!this.renderScheduled) {
             this.renderScheduled = true;
@@ -883,7 +881,7 @@ class GridManager {
         canvas.height = rows * this.tileSize;
         this.canvasRenderer.resizeHighlightCanvas();
         this.buildStitchesByColor();
-        this.minZoom = Math.min(this.tileContainer.offsetHeight / canvas.height, this.tileContainer.offsetWidth / canvas.width) * 0.95;
+        this.minZoom = this.getCanvasResetZoom();
         this.cameraZoom = this.minZoom;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
@@ -1185,7 +1183,7 @@ class GridManager {
     }
 
     drawRulers() {
-        const rulerWidth = 25;
+        const rulerWidth = this.rulerWidth;
         const tileCountPrint = ((this.cameraZoom * this.tileSize) < 4) ? 50 : 10;
         const absMinX = (this.cameraOffset.x - window.innerWidth / 2) * this.cameraZoom;
         const absMinY = (this.cameraOffset.y - window.innerHeight / 2) * this.cameraZoom;
@@ -1413,8 +1411,25 @@ class GridManager {
     }
 
     resetCanvasZoom() {
+        const canvas = this.tileCanvas;
+        this.minZoom = this.getCanvasResetZoom();
         this.cameraZoom = this.minZoom;
-        this.cameraOffset = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        const scaleX = (canvas.width / canvas.clientWidth) * this.cameraZoom;
+        const scaleY = (canvas.height / canvas.clientHeight) * this.cameraZoom;
+        this.cameraOffset = {
+            x: window.innerWidth / 2 + this.rulerWidth / scaleX,
+            y: window.innerHeight / 2 + this.rulerWidth / scaleY
+        };
+    }
+
+    getCanvasResetZoom() {
+        const canvas = this.tileCanvas;
+        const availableWidth = Math.max(1, this.tileContainer.clientWidth - this.rulerWidth);
+        const availableHeight = Math.max(1, this.tileContainer.clientHeight - this.rulerWidth);
+        return Math.min(
+            availableWidth / canvas.width,
+            availableHeight / canvas.height
+        );
     }
 
     getEventLocation(e) {
