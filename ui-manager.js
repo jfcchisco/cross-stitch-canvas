@@ -89,8 +89,23 @@ class UIManager {
         }
     }
 
-    sortFlossUsageTable(mode) {
-        this.flossTableSortMode = mode;
+    sortFlossUsageTable(column) {
+        const currentColumn = this.flossTableSortMode.startsWith("shade-")
+            ? "shade"
+            : this.flossTableSortMode.split("-")[0];
+        if (currentColumn === column) {
+            if (column === "shade") {
+                this.flossTableSortMode = this.flossTableSortMode === "shade-dark-bright"
+                    ? "shade-bright-dark"
+                    : "shade-dark-bright";
+            } else {
+                this.flossTableSortMode = `${column}-${this.flossTableSortMode.endsWith("-desc") ? "asc" : "desc"}`;
+            }
+        } else {
+            this.flossTableSortMode = column === "shade"
+                ? "shade-dark-bright"
+                : `${column}-desc`;
+        }
         this.fillFlossUsage({ synchronizeHighlight: false });
     }
 
@@ -117,10 +132,11 @@ class UIManager {
                 return isStitched(first) ? 1 : -1;
             }
 
-            if (mode === "cluster-desc") {
-                return second.largestCluster - first.largestCluster
-                    || second.count - first.count
-                    || compareCode(first, second);
+            if (mode.startsWith("cluster-")) {
+                const direction = mode.endsWith("-desc") ? -1 : 1;
+                return direction * (first.largestCluster - second.largestCluster)
+                    || direction * (first.count - second.count)
+                    || direction * compareCode(first, second);
             }
 
             if (mode === "shade-dark-bright" || mode === "shade-bright-dark") {
@@ -130,7 +146,8 @@ class UIManager {
                     || direction * compareCode(first, second);
             }
 
-            return second.count - first.count || compareCode(first, second);
+            const direction = mode.endsWith("-desc") ? -1 : 1;
+            return direction * (first.count - second.count) || direction * compareCode(first, second);
         });
     }
 

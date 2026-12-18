@@ -397,7 +397,6 @@ table, th, td {
     margin: 0 0 10px;
 }
 
-.floss-sort-controls select,
 .floss-sort-controls button {
     min-height: 32px;
     padding: 5px 8px;
@@ -416,6 +415,22 @@ table, th, td {
 .floss-sort-controls button:focus-visible {
     background: #eef5ff;
     border-color: #1a73e8;
+}
+
+.floss-sort-header {
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.floss-sort-header:hover,
+.floss-sort-header:focus-visible {
+    background: #dceaff;
+    outline: 1px solid #1a73e8;
 }
 
 .floss-search-control {

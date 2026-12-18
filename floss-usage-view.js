@@ -31,16 +31,19 @@ export default class FlossUsageView {
         document.getElementById("flossCount").innerHTML = `<b>Color count:</b>&nbsp${colorCount}`;
 
         this.renderColorSelectors(paletteColorArray);
-        const sortingControls = this.createSortingControls(sortMode);
+        const sortingControls = this.createSortingControls();
         const searchControl = this.createSearchControl();
 
         const table = document.createElement("table");
         const headerRow = document.createElement("tr");
-        for (const heading of ["Color", "Symbol", "Code", "Name", "Count", "Largest cluster"]) {
+        headerRow.appendChild(this.createSortableHeader("Color", "shade", sortMode));
+        for (const heading of ["Symbol", "Code", "Name"]) {
             const cell = document.createElement("th");
             cell.textContent = heading;
             headerRow.appendChild(cell);
         }
+        headerRow.appendChild(this.createSortableHeader("Count", "count", sortMode));
+        headerRow.appendChild(this.createSortableHeader("Largest cluster", "cluster", sortMode));
         table.appendChild(headerRow);
         const tableBody = document.createElement("tbody");
 
@@ -101,34 +104,32 @@ export default class FlossUsageView {
         }
     }
 
-    createSortingControls(sortMode) {
+    createSortableHeader(label, column, sortMode) {
+        const cell = document.createElement("th");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "floss-sort-header";
+        button.textContent = label;
+
+        const [activeColumn, direction] = sortMode.split("-");
+        if (activeColumn === column) {
+            const descending = direction === "desc" || direction === "dark";
+            button.textContent += descending
+                ? " \u25BC"
+                : " \u25B2";
+            button.setAttribute("aria-label", `Sort by ${label}, currently ${descending ? "descending" : "ascending"}`);
+            cell.setAttribute("aria-sort", descending ? "descending" : "ascending");
+        } else {
+            button.setAttribute("aria-label", `Sort by ${label}`);
+        }
+        button.addEventListener("click", () => this.onSortTable(column));
+        cell.appendChild(button);
+        return cell;
+    }
+
+    createSortingControls() {
         const controls = document.createElement("div");
         controls.className = "floss-sort-controls";
-
-        const label = document.createElement("label");
-        label.htmlFor = "flossSortMode";
-        label.textContent = "Sort by:";
-
-        const select = document.createElement("select");
-        select.id = "flossSortMode";
-        const sortOptions = [
-            ["count-desc", "Remaining stitches (most to fewest)"],
-            ["cluster-desc", "Largest color cluster (largest first)"],
-            ["shade-dark-bright", "Rainbow shades (dark to bright)"],
-            ["shade-bright-dark", "Rainbow shades (bright to dark)"]
-        ];
-        for (const [value, text] of sortOptions) {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = text;
-            select.appendChild(option);
-        }
-        select.value = sortMode;
-
-        const sortButton = document.createElement("button");
-        sortButton.type = "button";
-        sortButton.textContent = "Sort table";
-        sortButton.addEventListener("click", () => this.onSortTable(select.value));
 
         const applyButton = document.createElement("button");
         applyButton.type = "button";
@@ -136,7 +137,7 @@ export default class FlossUsageView {
         applyButton.title = "Apply the current table sort to the color list";
         applyButton.addEventListener("click", () => this.onApplySort());
 
-        controls.append(label, select, sortButton, applyButton);
+        controls.append(applyButton);
         return controls;
     }
 
