@@ -50,6 +50,9 @@ export default class FlossUsageView {
             }
 
             const row = document.createElement("tr");
+            row.className = "floss-color-row";
+            row.title = `Select ${color.code} - ${color.name}`;
+            row.addEventListener("click", () => this.onSelectColor(color.code, color.symbol));
             const swatch = document.createElement("td");
             swatch.style.backgroundColor = `rgb(${color.R},${color.G},${color.B})`;
             row.appendChild(swatch);

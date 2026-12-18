@@ -380,6 +380,15 @@ table, th, td {
     border-collapse: collapse;
 }
 
+.floss-color-row {
+    cursor: pointer;
+}
+
+.floss-color-row:hover {
+    outline: 2px solid #1a73e8;
+    outline-offset: -2px;
+}
+
 .floss-sort-controls {
     display: flex;
     flex-wrap: wrap;
