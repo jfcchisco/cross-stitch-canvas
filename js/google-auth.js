@@ -62,8 +62,8 @@ export default class GoogleAuth {
     async initialize() {
         const status = document.getElementById("googleAuthStatus");
         if (this.clientId.startsWith("YOUR_GOOGLE_CLIENT_ID")) {
-            status.textContent = "Google sign-in requires a Client ID in google-auth.js";
-            console.warn("Set GOOGLE_CLIENT_ID in google-auth.js to enable Google sign-in.");
+            status.textContent = "Google sign-in requires a Client ID in js/google-auth.js";
+            console.warn("Set GOOGLE_CLIENT_ID in js/google-auth.js to enable Google sign-in.");
             return;
         }
 
