@@ -138,8 +138,9 @@ class GridManager {
 
         const code = this.getCoordinateColors(x, y);
         if(!code) return;
-        this.lastClickedX = x + 1;
-        this.lastClickedY = y + 1;
+        // Keep path coordinates zero-based. The footnote below numbers tiles from 1.
+        this.lastClickedX = x;
+        this.lastClickedY = y;
         // console.log("TILE CLICK");
         // this.getTileValues(x, y);
         // this.displayCoordinateInfo(x, y);
